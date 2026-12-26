@@ -31,7 +31,7 @@ struct FirmwareManifest: Codable {
 }
 
 enum FlashFailure: Error {
-    case download, incompatible, verify, tool, port, backup, reconnect
+    case download, unavailable, incompatible, verify, tool, port, backup, reconnect
 }
 
 struct FirmwareRelease: Decodable {
@@ -45,26 +45,32 @@ struct FirmwareRelease: Decodable {
     let assets: [Asset]
     let draft, prerelease: Bool
 
-    static func latest(_ repo: String) async throws -> Self {
-        guard repo.range(of: #"^[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+$"#, options: .regularExpression) != nil,
-              let url = URL(string: "https://api.github.com/repos/" + repo + "/releases/latest")
-            else { throw FlashFailure.download }
-        let release = try JSONDecoder().decode(Self.self, from: await fetch(url))
+    static let repository = "Kdkulakov/StickS3-Voice"
+    static let latestURL = URL(string: "https://api.github.com/repos/\(repository)/releases/latest")!
+
+    static func latest() async throws -> Self {
+        let release = try JSONDecoder().decode(Self.self, from: await fetch(latestURL))
         guard !release.draft, !release.prerelease else { throw FlashFailure.download }
         return release
     }
 
     private static func fetch(_ url: URL) async throws -> Data {
         let (bytes, response) = try await URLSession.shared.data(from: url)
+        if (response as? HTTPURLResponse)?.statusCode == 404 { throw FlashFailure.unavailable }
         guard (response as? HTTPURLResponse)?.statusCode == 200, response.url?.scheme == "https"
             else { throw FlashFailure.download }
         return bytes
     }
 
-    func asset(_ name: String, limit: Int) async throws -> Data {
+    func checkedAsset(_ name: String, limit: Int) throws -> Asset {
         guard let asset = assets.first(where: { $0.name == name }), (1...limit).contains(asset.size),
-              asset.browser_download_url.scheme == "https", asset.browser_download_url.host == "github.com"
+              asset.browser_download_url.absoluteString == "https://github.com/\(Self.repository)/releases/download/\(tag_name)/\(name)"
             else { throw FlashFailure.download }
+        return asset
+    }
+
+    func asset(_ name: String, limit: Int) async throws -> Data {
+        let asset = try checkedAsset(name, limit: limit)
         let bytes = try await Self.fetch(asset.browser_download_url)
         guard bytes.count == asset.size else { throw FlashFailure.download }
         return bytes
@@ -84,6 +90,18 @@ struct FirmwareRelease: Decodable {
             try bytes.write(to: directory.appendingPathComponent(image.name))
         }
         return manifest
+    }
+}
+
+enum FirmwareUSB {
+    static func waitForPort(ports: () -> [String] = StickSerial.ports) async throws -> String {
+        while true {
+            try Task.checkCancellation()
+            let found = ports()
+            guard found.count <= 1 else { throw FlashFailure.port }
+            if let port = found.first { return port }
+            try await Task.sleep(for: .milliseconds(400))
+        }
     }
 }
 

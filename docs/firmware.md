@@ -1,14 +1,14 @@
 # Firmware and recovery
 
-Settings → Firmware retrieves the latest published stable GitHub release. The repository is embedded during CI builds. For a local build enter the trusted owner/repo. Only install releases from a source you trust. Checksums detect corrupt downloads and do not authenticate the publisher.
+In **Settings → Firmware**, click **Flash firmware to device**. The app waits for a USB connection and downloads the latest stable release from [Kdkulakov/StickS3-Voice](https://github.com/Kdkulakov/StickS3-Voice/releases/latest). Both the repository and release must be public. Cancel while waiting or downloading. Once the device check begins, keep the cable connected.
 
 ## USB installation
 
-Connect exactly one StickS3. Finish recording, return to the device menu and close other serial apps. Check the release and confirm the model physically. Several ESP32-S3 boards share the USB identifiers. The app checks ESP32-S3 and 8 MiB flash. It cannot identify the enclosure.
+Finish recording, return to the device menu and close other serial apps. Connect exactly one StickS3. The app checks ESP32-S3 and 8 MiB flash. Several boards share those identifiers. If the board does not answer the StickS3 Voice handshake, confirm its model before proceeding. Each install creates and verifies a full 8 MiB backup. Keep the backup and SHA-256 sidecar in `~/Library/Application Support/StickS3 Voice/Backups/` private. They can contain credentials and audio.
 
-- **First install** reads and verifies the full 8 MiB image. Backups and SHA-256 sidecars are in `~/Library/Application Support/StickS3 Voice/Backups/`. They include credentials and audio. Keep both files private. An incompatible partition layout requires erasing the new Diary and NVS areas before writing bootloader, partition table and app.
+- **First install** replaces the current firmware. An incompatible partition layout requires erasing the new Diary and NVS areas before writing bootloader, partition table and app.
 - **Update** compares the partition table and writes only the app region at 0x10000. NVS at 0x9000 and Diary at 0x400000 are preserved. This is a single-slot layout. Keep USB connected through verification and restart.
-- **Restore backup** replaces all flash, including current settings and recordings. Select an app-created .bin with its original name and adjacent .sha256. The device identifier must match. Reconnect after restoration.
+- **StickS3 Voice → Restore StickS3 backup…** replaces all flash, including current settings and recordings. Select an app-created .bin with its original name and adjacent .sha256. The device identifier must match. Reconnect after restoration.
 
 If interrupted, hold Power until green flashes, release, then retry installation or restore a known-good backup. Never upload backups to GitHub.
 

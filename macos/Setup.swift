@@ -3,138 +3,145 @@ import AppKit
 
 struct FirmwareView: View {
     @EnvironmentObject var model: LibraryModel
-    @AppStorage("release.repository") private var customRepo = ""
-    @State private var release: FirmwareRelease?
-    @State private var busy = false
-    @State private var confirm = false
-    @State private var restore: URL?
-    @State private var stage = 0
-    @State private var message = ""
-    @State private var backup: URL?
-    @State private var confirmedDevice = false
-    @State private var migration = false
-    private var bundled: String { Bundle.main.object(forInfoDictionaryKey: "FirmwareRepository") as? String ?? "" }
-    private var repo: String { bundled.isEmpty ? customRepo : bundled }
-    private var stages: [String] {
-        [tr("Checking release", "Проверка релиза"), tr("Downloading and verifying", "Загрузка и проверка"),
-         tr("Checking USB device", "Проверка USB"), tr("Creating and verifying backup", "Создание и проверка копии"),
-         tr("Writing flash", "Запись прошивки"), tr("Verifying flash", "Проверка записи"),
-         tr("Waiting for restart", "Ожидание перезапуска")]
-    }
+
     var body: some View {
-        Form {
-            Section("StickS3 · USB") {
-                LabeledContent(tr("Installed", "Установлено"), value: model.firmwareVersion ?? "—")
-                if bundled.isEmpty {
-                    SettingsField(tr("GitHub repository", "Репозиторий GitHub"), text: $customRepo,
-                                  prompt: tr("owner/repository", "владелец/репозиторий"))
-                        .onChange(of: customRepo) { release = nil }
-                    Text(tr("Only use a repository you trust.", "Используйте только доверенный репозиторий."))
-                } else { Text(repo).foregroundStyle(.secondary) }
-                Button(tr("Check for updates", "Проверить обновления")) {
-                    busy = true
-                    stage = 0
-                    message = ""
-                    release = nil
-                    Task {
-                        do { release = try await FirmwareRelease.latest(repo) }
-                        catch { message = tr("No stable release available. Check the repository and network.",
-                                             "Релиз недоступен. Проверьте репозиторий и сеть.") }
-                        busy = false
-                    }
-                }.disabled(repo.isEmpty)
-                if let release {
-                    LabeledContent(tr("Latest stable", "Последняя стабильная"), value: release.tag_name)
-                    Text(String((release.body ?? "").prefix(800))).font(.caption)
+        VStack(spacing: 16) {
+            Spacer()
+            Button {
+                if let task = model.firmwareTask { task.cancel() }
+                else { model.startFirmwareInstall() }
+            } label: {
+                if model.waitingForFirmware {
+                    Text(tr("Cancel", "Отмена"))
+                } else {
+                    Label(tr("Flash firmware to device", "Залить прошивку на устройство"),
+                          systemImage: "arrow.down.to.line")
                 }
             }
-            Section(tr("Installation and recovery", "Установка и восстановление")) {
-                Text(tr("Connect only one StickS3 using a data cable. For first install or recovery, hold Power until green flashes, then release. Keep USB connected.",
-                        "Подключите один StickS3 кабелем передачи данных. Для первой установки или восстановления удерживайте питание до мигания зелёного индикатора. Не отключайте USB."))
-                Toggle(tr("I verified the board is an M5Stack StickS3", "Я проверил модель платы M5Stack StickS3"), isOn: $confirmedDevice)
-                HStack {
-                    Button(model.firmwareVersion == nil ? tr("First install", "Первая установка") : tr("Update", "Обновить")) {
-                        restore = nil
-                        migration = model.firmwareVersion == nil
-                        confirm = true
-                    }.disabled(release == nil)
-                    Button(tr("Restore backup…", "Восстановить копию…")) {
-                        let panel = NSOpenPanel()
-                        panel.directoryURL = URL.applicationSupportDirectory.appendingPathComponent("StickS3 Voice/Backups")
-                        if panel.runModal() == .OK, let url = panel.url { restore = url; confirm = true }
-                    }
-                }.disabled(!confirmedDevice)
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .disabled(model.firmwareTask != nil && !model.waitingForFirmware)
+            if model.firmwareTask != nil { ProgressView().controlSize(.small) }
+            if !model.firmwareStatus.isEmpty {
+                Text(model.firmwareStatus).multilineTextAlignment(.center).textSelection(.enabled)
             }
-            if busy { ProgressView(stages[stage], value: Double(stage + 1), total: 7) }
-            if !message.isEmpty { Text(message).textSelection(.enabled) }
-            if let backup {
-                Button(tr("Show backup in Finder", "Показать копию в Finder")) {
-                    NSWorkspace.shared.activateFileViewerSelecting([backup])
-                }
-            }
+            Spacer()
         }
-        .formStyle(.grouped)
-        .disabled(busy || model.flashing)
-        .interactiveDismissDisabled(busy)
-        .alert(tr("Write to StickS3?", "Записать на StickS3?"), isPresented: $confirm) {
-            Button(tr("Cancel", "Отмена"), role: .cancel) {}
-            Button(tr("Continue", "Продолжить"), role: .destructive) { Task { await install() } }
-        } message: {
-            Text(restore != nil ? tr("Replace all device data with the selected backup?", "Заменить все данные выбранной копией?") :
-                 migration ? tr("A verified private backup will be saved first. A different layout will erase settings and recordings.",
-                                "Сначала создадим проверенную личную копию. При другой разметке настройки и записи будут удалены.") :
-                 tr("Update the application partition and keep settings and recordings.", "Обновить приложение, сохранив настройки и записи."))
+        .padding().frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onDisappear {
+            if model.waitingForFirmware { model.firmwareTask?.cancel() }
+        }
+    }
+}
+
+extension LibraryModel {
+    func chooseFirmwareBackup() {
+        guard firmwareTask == nil, !flashing else { return }
+        let panel = NSOpenPanel()
+        panel.directoryURL = URL.applicationSupportDirectory.appendingPathComponent("StickS3 Voice/Backups")
+        guard panel.runModal() == .OK, let file = panel.url,
+              confirmFlash(tr("Restore the selected backup? All data on the connected StickS3 will be replaced.",
+                              "Восстановить выбранную копию? Все данные подключённого StickS3 будут заменены.")) else { return }
+        startFirmwareInstall(restore: file)
+    }
+
+    private func confirmFlash(_ text: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = text
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: tr("Cancel", "Отмена"))
+        alert.addButton(withTitle: tr("Continue", "Продолжить"))
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
+    func startFirmwareInstall(restore: URL? = nil) {
+        guard firmwareTask == nil, !flashing else { return }
+        firmwareStatus = tr("Connect one StickS3 via USB…", "Подключите один StickS3 по USB…")
+        waitingForFirmware = restore == nil
+        firmwareTask = Task {
+            await installFirmware(restore: restore)
+            waitingForFirmware = false
+            firmwareTask = nil
+            if restore != nil {
+                let alert = NSAlert()
+                alert.messageText = firmwareStatus
+                alert.runModal()
+            }
         }
     }
 
-    @MainActor private func install() async {
-        guard !busy, !model.flashing else { return }
-        busy = true
-        message = ""
-        defer { busy = false }
+    private func installFirmware(restore: URL?) async {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
         var paused = false
         do {
+            if restore != nil && StickSerial.ports().count != 1 { throw FlashFailure.port }
+            let port = try await FirmwareUSB.waitForPort()
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-            stage = 1
-            let manifest = restore == nil ? try await release?.prepare(in: dir) : nil
-            stage = 2
-            let ports = StickSerial.ports()
-            guard ports.count == 1, let port = ports.first else { throw FlashFailure.port }
-            try await model.pauseUSB()
+            var manifest: FirmwareManifest?
+            var firstInstall = false
+            if restore == nil {
+                firmwareStatus = tr("Downloading and verifying the latest firmware…", "Загружаю и проверяю последнюю прошивку…")
+                let release = try await FirmwareRelease.latest()
+                manifest = try await release.prepare(in: dir)
+                // USB can enumerate before the running firmware replies to hello.
+                for _ in 0..<10 where firmwareVersion == nil {
+                    guard StickSerial.ports() == [port] else { throw FlashFailure.port }
+                    try await Task.sleep(for: .milliseconds(500))
+                }
+                firstInstall = firmwareVersion == nil
+                if firstInstall {
+                    guard confirmFlash(tr("Unrecognized board. Continue only if this is an M5Stack StickS3. A first installation can erase settings and recordings after backup.",
+                                          "Плата не распознана. Продолжайте только для M5Stack StickS3. При первой установке после создания копии могут быть удалены настройки и записи.")) else {
+                        throw CancellationError()
+                    }
+                }
+            }
+            try Task.checkCancellation()
+            guard StickSerial.ports() == [port] else { throw FlashFailure.port }
+            firmwareStatus = tr("Checking StickS3. Keep USB connected.", "Проверяю StickS3. Не отключайте USB.")
+            waitingForFirmware = false
+            try await pauseUSB()
             paused = true
             let tool = FlashTool(port: port, directory: dir)
             let id = try await tool.identify()
             if let file = restore {
-                stage = 4
+                firmwareStatus = tr("Restoring backup…", "Восстанавливаю копию…")
                 try await tool.restore(file, device: id)
             } else if let manifest {
-                if migration {
-                    stage = 3
-                    backup = try await tool.backup(id)
+                firmwareStatus = tr("Creating and verifying backup…", "Создаю и проверяю резервную копию…")
+                _ = try await tool.backup(id)
+                try await tool.install(manifest, migration: firstInstall) { stage in
+                    self.firmwareStatus = stage == 4 ? tr("Writing firmware. Keep USB connected.", "Записываю прошивку. Не отключайте USB.")
+                        : tr("Verifying flash…", "Проверяю запись…")
                 }
-                try await tool.install(manifest, migration: migration) { stage = $0 }
-            } else { throw FlashFailure.download }
-            stage = 6
-            await model.resumeUSB()
+            }
+            firmwareStatus = tr("Waiting for restart…", "Ожидаю перезапуска…")
+            await resumeUSB()
             paused = false
             if let manifest {
-                for _ in 0..<30 {
-                    if model.firmwareVersion == manifest.version { break }
+                for _ in 0..<60 {
+                    if firmwareVersion == manifest.version { break }
                     try await Task.sleep(for: .seconds(1))
                 }
-                guard model.firmwareVersion == manifest.version else { throw FlashFailure.reconnect }
+                guard firmwareVersion == manifest.version else { throw FlashFailure.reconnect }
+                firmwareStatus = tr("Installed firmware ", "Установлена прошивка ") + manifest.version
+            } else {
+                firmwareStatus = tr("Backup restored.", "Копия восстановлена.")
             }
-            message = tr("Flash verified. Reconnect USB if needed.", "Запись проверена. При необходимости переподключите USB.")
         } catch {
-            if paused { await model.resumeUSB() }
+            if paused { await resumeUSB() }
             switch error {
-            case FlashFailure.incompatible: message = tr("Incompatible image, chip or layout.", "Несовместимый образ, чип или разметка.")
-            case FlashFailure.backup: message = tr("Invalid backup or device ID.", "Копия повреждена или от другого устройства.")
-            case FlashFailure.port: message = tr("Connect exactly one StickS3.", "Подключите один StickS3.")
-            case FlashFailure.reconnect: message = tr("Written and verified. Reconnect USB to confirm version.", "Запись проверена. Переподключите USB для сверки версии.")
-            default: message = stages[stage] + " · " + tr("Failed. Check the release and USB cable. Retry in download mode.", "Ошибка. Проверьте релиз и USB. Повторите в режиме загрузчика.")
+            case is CancellationError: firmwareStatus = ""
+            case FlashFailure.unavailable:
+                firmwareStatus = tr("No public firmware release available on GitHub.", "На GitHub нет доступного публичного релиза прошивки.")
+            case FlashFailure.incompatible: firmwareStatus = tr("Incompatible image, chip or layout.", "Несовместимый образ, чип или разметка.")
+            case FlashFailure.backup: firmwareStatus = tr("Invalid backup or device ID.", "Копия повреждена или от другого устройства.")
+            case FlashFailure.port: firmwareStatus = tr("Connect exactly one StickS3 and retry.", "Подключите один StickS3 и повторите попытку.")
+            case FlashFailure.reconnect: firmwareStatus = tr("Written and verified. Reconnect USB to confirm version.", "Запись проверена. Переподключите USB для сверки версии.")
+            case FlashFailure.tool: firmwareStatus = tr("USB error. Hold Power until green flashes, release and retry.", "Ошибка USB. Удерживайте питание до мигания зелёного индикатора, отпустите и повторите попытку.")
+            case let device as StickError: firmwareStatus = device.localizedDescription
+            default: firmwareStatus = Task.isCancelled ? "" : tr("Unable to download or verify firmware. Check your connection and retry.", "Не удалось загрузить или проверить прошивку. Проверьте интернет и повторите попытку.")
             }
         }
     }

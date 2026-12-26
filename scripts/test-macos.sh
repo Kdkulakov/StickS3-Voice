@@ -14,7 +14,7 @@ for f in tests/*.swift; do sed 's/@main//g' "$f" > "$work/${f##*/}"; done
 cat > "$work/Runner.swift" <<'SWIFT'
 @main struct Runner {
     @MainActor static func main() async throws {
-        try FirmwareTests.main()
+        try await FirmwareTests.main()
         WiFiDeletionTests.main()
         try await KeychainMigrationTest.main()
         try GatewaySettingsTest.main()

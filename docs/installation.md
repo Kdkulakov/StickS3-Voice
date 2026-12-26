@@ -9,8 +9,8 @@ Check **About This Mac** for your processor. Choose the arm64 archive for Apple 
 ## Setup Assistant
 
 1. Open StickS3 Voice. The assistant appears once on a fresh profile. You can close it, skip optional steps with Next or reopen it from the app menu.
-2. Connect your board. For a new board, hold Power until the green light flashes and release. Select **Check for updates**. A local build without a repository asks for a trusted GitHub owner/repo.
-3. Confirm the board model. Read the [firmware instructions](firmware.md) and install only if needed. Wait for verification before disconnecting.
+2. On the Firmware screen, click **Flash firmware to device** and connect one StickS3 over USB. If already connected, the download starts immediately. For a new board, hold Power until the green light flashes and release.
+3. The app downloads and verifies the latest stable release, backs up the device and writes the firmware. Confirm the board model if it is unrecognized. Read the [firmware instructions](firmware.md) before first use. Keep USB connected until verification and restart finish.
 4. Press Pair on the Mac and confirm with A on StickS3 within 20 seconds.
 5. Open Settings → Device. Save a 2.4 GHz network if you plan to use online features. Adjust the screen, volume and weather city.
 6. Configure only the [services](configuration.md) you want. Record a short Diary entry and check playback in the Mac library.

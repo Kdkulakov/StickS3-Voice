@@ -217,6 +217,9 @@ final class LibraryModel: ObservableObject {
     @Published var firmwareVersion: String?
     @Published var needsWebhookUpdate = false
     @Published var flashing = false
+    @Published var firmwareTask: Task<Void, Never>?
+    @Published var firmwareStatus = ""
+    @Published var waitingForFirmware = false
     @Published var showSetup = false
 
     private var synchronizing = false

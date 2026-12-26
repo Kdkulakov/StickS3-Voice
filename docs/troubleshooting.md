@@ -4,7 +4,7 @@
 | --- | --- |
 | No USB device | Try a data cable, disconnect other ESP boards and close serial monitors. Use download mode for first install. |
 | Pair unavailable | Return to the device menu. If already paired to a different Mac, clear the old pairing on the device before pairing again. |
-| No release | Check owner/repo, network and GitHub API rate limits. Publish a stable vX.Y.Z release containing the manifest and firmware archive. |
+| No release | Check your internet connection, GitHub API rate limits and the [public release](https://github.com/Kdkulakov/StickS3-Voice/releases/latest). Both the firmware archive and manifest are required. |
 | Wrong layout or checksum | Stop. Check the board, release source and archive. Never bypass the check. |
 | Interrupted flash | Keep your backup. Re-enter download mode and follow [recovery](firmware.md). |
 | Webhook queue grows | Save both URL and token, update legacy firmware and check HTTPS trust. Use Test. Check for a previous delivery before retrying an ambiguous request. |

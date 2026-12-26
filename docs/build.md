@@ -11,7 +11,7 @@ Use macOS 14+, full Xcode with the macOS SDK, CMake and curl. Select the Xcode d
 ./scripts/test-macos.sh
 ```
 
-The script builds Opus and the native SwiftUI app, checks the pinned esptool archive and signs **StickS3 Voice.app** ad hoc. STICKS3_MAC_ARCH selects arm64 or x86_64. Run tests with the native architecture. Set STICKS3_REPOSITORY to owner/repo to embed a release source. Without it the app uses GITHUB_REPOSITORY or prompts for a trusted repository.
+The script builds Opus and the native SwiftUI app, checks the pinned esptool archive and signs **StickS3 Voice.app** ad hoc. STICKS3_MAC_ARCH selects arm64 or x86_64. Run tests with the native architecture. All builds fetch firmware from the latest stable release of [Kdkulakov/StickS3-Voice](https://github.com/Kdkulakov/StickS3-Voice/releases/latest).
 
 ## StickS3 firmware
 

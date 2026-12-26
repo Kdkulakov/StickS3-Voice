@@ -34,8 +34,6 @@ cp firmware/components/opus/upstream/COPYING "$bundle/Contents/Resources/Opus-LI
 cp macos/webhook-test.ogg docs/esptool-LICENSE.txt THIRD_PARTY.md "$bundle/Contents/Resources/"
 cp firmware/main/openai_probe.wav "$bundle/Contents/Resources/"
 cp macos/Info.plist "$bundle/Contents/Info.plist"
-repo="${STICKS3_REPOSITORY:-${GITHUB_REPOSITORY:-}}"
-plutil -insert FirmwareRepository -string "$repo" "$bundle/Contents/Info.plist"
 if [ -n "${GITHUB_REF_NAME:-}" ] && [ "${GITHUB_REF_TYPE:-}" = tag ]; then
   plutil -replace CFBundleShortVersionString -string "${GITHUB_REF_NAME#v}" "$bundle/Contents/Info.plist"
 fi

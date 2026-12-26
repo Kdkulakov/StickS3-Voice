@@ -71,6 +71,9 @@ struct StickVoiceApp: App {
             CommandGroup(after: .appSettings) {
                 Button(tr("Run Setup Assistant…", "Запустить мастер настройки…")) { delegate.model.showSetup = true }
                     .disabled(delegate.model.flashing)
+                Button(tr("Restore StickS3 backup…", "Восстановить копию StickS3…")) {
+                    delegate.model.chooseFirmwareBackup()
+                }.disabled(delegate.model.firmwareTask != nil || delegate.model.flashing)
             }
         }
         Settings {

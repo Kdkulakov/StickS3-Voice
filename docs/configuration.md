@@ -11,7 +11,7 @@ The saved count comes from the device. The app checks the returned names and pas
 | Section | What to set |
 | --- | --- |
 | Device | Up to eight unique 2.4 GHz Wi-Fi networks. Leave the password blank only for an open network. Pick a weather city for Open-Meteo on Info. Adjust brightness, alerts, status sounds and TinyAI volume. Battery power limits the speaker. |
-| Firmware | Check for stable releases, install updates or restore a verified backup. |
+| Firmware | Click Flash firmware to device and connect one StickS3 over USB. To restore a backup, use the StickS3 Voice menu. |
 | Server | Optional. For an existing compatible gateway, enter the host, PEM CA certificate and separate tokens for Mac and StickS3. Leave blank for direct processing. |
 | OpenAI | Supply your own project key for transcription, summaries and extracting tasks on the Mac. Tests send sample audio. Direct TinyAI on StickS3 uses its own key under Device. Requests may incur charges. |
 | Todoist | Enter your personal API token. Dictate one actionable task per recording. Direct Mac processing also requires OpenAI. |
