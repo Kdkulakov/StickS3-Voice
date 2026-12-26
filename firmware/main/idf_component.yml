@@ -1,0 +1,6 @@
+dependencies:
+  idf: ">=5.5,<6"
+  m5stack/m5unified: "0.2.27"
+  joltwallet/littlefs: "1.20.3"
+  espressif/cjson: "1.7.19"
+  espressif/esp_websocket_client: "1.8.0"
